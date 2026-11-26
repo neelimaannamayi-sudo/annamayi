@@ -5,5 +5,5 @@ next-env.d.ts
 *.tsbuildinfo
 .env*
 !.env.example
-uploads/
+/uploads/
 public/assets/uploads/
