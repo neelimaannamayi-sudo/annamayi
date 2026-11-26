@@ -1,5 +1,6 @@
 node_modules
-.next
+# .next is not listed here on purpose: GoDaddy can then carry the build from preview into the published app.
+.next/cache/
 next-env.d.ts
 *.tsbuildinfo
 .env*

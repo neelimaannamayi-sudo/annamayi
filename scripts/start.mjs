@@ -11,7 +11,7 @@ const envFile = existsSync(".env.local") ? ["--env-file=.env.local"] : [];
 
 if (!existsSync(".next/BUILD_ID")) {
   console.log("[start] No build found, running next build…");
-  const b = spawnSync(node, [nextBin, "build"], { stdio: "inherit" });
+  const b = spawnSync(node, [nextBin, "build", "--webpack"], { stdio: "inherit" });
   if (b.status !== 0) process.exit(b.status ?? 1);
 }
 
