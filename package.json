@@ -1,6 +1,6 @@
 {
   "name": "annamayi",
-  "version": "0.1.1",
+  "version": "0.2.0",
   "private": true,
   "main": "server.js",
   "scripts": {
@@ -8,10 +8,11 @@
     "build": "next build --webpack && node -e \"require('fs').rmSync('.next/cache',{recursive:true,force:true})\"",
     "start": "node scripts/start.mjs",
     "start:next": "next start",
-    "test": "node --test --experimental-strip-types lib/*.test.ts",
+    "test": "node --test --experimental-strip-types lib/*.test.ts lib/assistant/*.test.ts",
     "db:setup": "node --experimental-strip-types --env-file-if-exists=.env.local db/setup.mts"
   },
   "dependencies": {
+    "@anthropic-ai/sdk": "^1.13.0",
     "@tailwindcss/postcss": "4.3.5",
     "@types/node": "^22.0.0",
     "@types/react": "^19.0.0",

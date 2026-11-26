@@ -8,6 +8,7 @@ import LocationPicker from "@/components/LocationPicker.tsx";
 import Footer from "@/components/Footer.tsx";
 import MobileNav from "@/components/MobileNav.tsx";
 import CartToast from "@/components/CartToast.tsx";
+import VoiceAssistant from "@/components/VoiceAssistant.tsx";
 import { liveProducts } from "@/lib/catalog.ts";
 import { currentUser } from "@/lib/auth/session.ts";
 
@@ -42,6 +43,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
           <Footer />
           <MobileNav />
           <CartToast />
+          <VoiceAssistant />
           <LocationPicker />
         </CartProvider>
         </LocationProvider>
