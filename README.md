@@ -17,10 +17,19 @@ You need Node.js 22.9 or newer (22 LTS recommended) and MySQL 8 (or MariaDB 10.6
 3. Install and set up:
    ```bash
    npm install
-   npm run db:setup   # creates tables, an admin account, and 10 sample kitchens with 39 products
+   npm run db:setup   # creates tables, an admin account, and the Annamayi kitchen with its pickles and cookies
    npm run dev        # http://localhost:3000
    ```
    `db:setup` prints the admin password and the sample kitchens' password once if you didn't set them in `.env.local`.
+
+## What's on sale
+
+Annamayi is a marketplace. It opens with its own kitchen, **Annamayi**, selling six Andhra pickles (tomato, usiri, pandu mirchi, gongura, pudina, allam) and cookies. Other kitchens register at `/brand/register` and go live once an admin approves them.
+
+- Which categories are open is set by `live` in `categories` (`lib/data.ts`). The rest show as "Coming soon" and kitchens can't list products in them yet. Set `live: true` to open one.
+- The launch range lives in `db/lineup.mts`. On an existing database, run `npm run db:lineup` to add anything missing (it never overwrites edits made in the kitchen panel). Add `-- --retire-samples` to take the old demo kitchens off the shop.
+- Set `KITCHEN_EMAIL`, `KITCHEN_PASSWORD`, `KITCHEN_CITY`, `KITCHEN_PINCODE` and `KITCHEN_PHONE` before the first setup, or change them later in the kitchen's profile.
+- All product pictures, banners and the logo are Annamayi's own artwork, drawn in code (`components/art/`). No images are loaded from other websites. A kitchen's uploaded photo replaces the drawing for that product.
 
 ## Sign-ins
 
@@ -65,10 +74,21 @@ Every product is either **packaged** (shelf life over 7 days: pickles, podis, sn
 
 | Type | Partner | Where | Price to customer |
 | --- | --- | --- | --- |
-| Packaged | Shiprocket (Amazon Shipping, Delhivery, Blue Dart, Xpressbees…) | All India | Courier rate, free when that kitchen's packaged order is ₹499+ |
+| Packaged | DTDC courier | All India (pincodes DTDC serves) | DTDC rate card by zone and 500 g slab, plus COD charge; free above the kitchen's own threshold |
 | Fresh | Hyperlocal rider (Borzo adapter; swap for Shadowfax, Porter or ONDC) | Same city as the kitchen | Rider rate |
 
-Without API keys the app uses mock quotes (`lib/shipping/mock.ts`). For live rates, copy `.env.example` to `.env.local` and add your Shiprocket API user and Borzo token. The adapters are `lib/shipping/shiprocket.ts` and `lib/shipping/borzo.ts`; they haven't been run against live accounts yet, so check the first responses. Booking a shipment after payment (Shiprocket "create order" and AWB, Borzo "create order") is the next step.
+**How a DTDC order flows**
+
+1. **Checkout.** The customer enters a pincode. `lib/shipping/dtdc.ts` asks DTDC whether it serves that pincode (and COD there) and prices the parcel from the rate card in `lib/shipping/rates.ts`: the zone comes from the two pincodes (same city, same state, metro, rest of India, North-East/J&K/islands), the weight is billed in 500 g slabs, and COD adds the COD charge.
+2. **Placing the order.** The server prices delivery again itself (`lib/orders.ts`); the amount the browser shows is never trusted. The delivery address and parcel weight are saved with the order.
+3. **Kitchen, Orders page.** Accept → pack → **Book DTDC pickup**. That books the consignment with DTDC, saves the AWB and marks the order dispatched. **Print label** opens DTDC's 4×6 PDF label. A pickup can be cancelled until DTDC collects it.
+4. **Tracking.** The kitchen's Orders page and the customer's account page refresh DTDC tracking when it's stale, and mark the order delivered when DTDC says so. The customer sees the AWB with a link to dtdc.in, and the assistant can answer "where's my order?".
+
+DTDC has no public price API, so set `DTDC_RATES` and `DTDC_COD` to the figures on your DTDC contract (see `.env.example`). Until DTDC credentials are added, checkout still works on the rate card and kitchens see a note that booking turns on once DTDC is connected. Kitchens need a pickup address and state in **Profile** before they can book.
+
+DTDC shares its full API document only with account holders. The request shapes here follow DTDC's customer-integration API as used by working integrations; set `DTDC_SANDBOX=1` and book one test shipment before going live, and check `DTDC_SERVICE_TYPE` and `DTDC_COMMODITY_ID` with your account manager.
+
+Fresh food still uses a same-day city rider (`lib/shipping/borzo.ts`, or estimates from `lib/shipping/mock.ts` without a token).
 
 ### Delivery location on a map
 
@@ -102,6 +122,6 @@ lib/cart.tsx    cart state (localStorage)
 ## Next milestones
 
 1. Save orders to the database, with order history for customers and an orders screen for kitchens
-2. Razorpay payments with marketplace split payouts, and booking Shiprocket/Borzo pickups
+2. Razorpay payments with marketplace split payouts, and booking Borzo riders for fresh food
 3. Password reset by email or phone OTP
 4. Admin tools for banners, coupons and refunds

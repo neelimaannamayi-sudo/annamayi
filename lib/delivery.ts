@@ -2,7 +2,7 @@ import type { Product, Variant } from "./data.ts";
 
 /**
  * How a product reaches the customer.
- * - "courier": shelf-stable, packed and shipped anywhere in India (Shiprocket: Amazon Shipping, Delhivery, Blue Dart…)
+ * - "courier": shelf-stable, packed and shipped anywhere in India by DTDC courier
  * - "local":   fresh or short-life food, delivered same day by a hyperlocal rider within the kitchen's city
  */
 export type DeliveryMode = "courier" | "local";

@@ -1,100 +1,95 @@
 "use server";
+/* What a kitchen does with an order: accept, book DTDC (or type in the number from a DTDC counter slip), track, mark delivered, cancel. */
 
 import { revalidatePath } from "next/cache";
-import { redirect } from "next/navigation";
 import { exec, one, tx } from "./db.ts";
 import { requireRole } from "./auth/session.ts";
 import { brandForUser } from "./catalog.ts";
-import { dtdcTrackerOrNull } from "./shipping/index.ts";
-import { cleanConsignment, type TrackResult } from "./shipping/tracking.ts";
+import { DtdcError, cleanAwb, dtdcCanTrack } from "./shipping/dtdc.ts";
+import { ShipError, bookOrder, cancelOrderShipment, refreshTracking } from "./shipping/shipments.ts";
 
-/* Kitchen actions on its own orders: accept, cancel, mark shipped with a DTDC number, delivered or not, live DTDC status. */
+export type OrderActionState = { ok?: string; error?: string } | null;
 
-type Done = { ok: true } | { ok: false; error: string };
-type OrderRow = { id: number; status: string; items: string; tracking_no: string | null };
-
-async function myOrder(id: number): Promise<OrderRow | null> {
+async function mine(f: FormData) {
   const u = await requireRole("brand");
   const b = await brandForUser(u.id);
-  if (!b) redirect("/brand/register");
-  if (!Number.isInteger(id) || id <= 0) return null;
-  return one<OrderRow>("SELECT id, status, items, tracking_no FROM orders WHERE id = ? AND brand_id = ?", [id, b.id]);
+  if (!b) throw new ShipError("Kitchen not found.");
+  const id = Number(f.get("id"));
+  const o = id ? await one<{ id: number; status: string; awb: string | null; courier: string | null; items: string }>("SELECT id, status, awb, courier, items FROM orders WHERE id = ? AND brand_id = ?", [id, b.id]) : null;
+  if (!o) throw new ShipError("Order not found.");
+  return { brandId: b.id, o };
 }
 
-const refresh = () => revalidatePath("/brand/orders");
+const done = (ok: string): OrderActionState => { revalidatePath("/brand/orders"); revalidatePath("/account"); return { ok }; };
+const fail = (e: unknown): OrderActionState => {
+  if (e instanceof ShipError || e instanceof DtdcError) return { error: e.message };
+  if ((e as { digest?: string })?.digest?.startsWith("NEXT_REDIRECT")) throw e;
+  console.error("[orders]", e);
+  return { error: (e as Error).name === "TimeoutError" ? "DTDC didn't answer in time. Please try again." : "Something went wrong. Please try again." };
+};
 
-/** Changes status only if the order is still in one of `from`, so two clicks or two tabs can't clash. */
-async function move(id: number, from: string[], sql: string, params: unknown[] = []): Promise<Done> {
-  const o = await myOrder(id);
-  if (!o) return { ok: false, error: "Order not found." };
-  if (!from.includes(o.status)) return { ok: false, error: "This order has changed. Refresh the page." };
-  const r = await exec(`UPDATE orders SET ${sql} WHERE id = ? AND status IN (?)`, [...params, id, from]);
-  refresh();
-  return r.affectedRows ? { ok: true } : { ok: false, error: "This order has changed. Refresh the page." };
-}
-
-export async function acceptOrder(id: number): Promise<Done> {
-  return move(id, ["new"], "status = 'accepted'");
-}
-
-/** Cancels an order that hasn't shipped, and puts any counted stock back. */
-export async function cancelOrder(id: number): Promise<Done> {
-  const o = await myOrder(id);
-  if (!o) return { ok: false, error: "Order not found." };
-  if (!["new", "accepted"].includes(o.status)) return { ok: false, error: "Only orders that haven't shipped can be cancelled." };
-  const items = (() => { try { return JSON.parse(o.items) as { variantId?: string | number; qty?: number }[]; } catch { return []; } })();
-  const ok = await tx(async (t) => {
-    const r = await t.exec("UPDATE orders SET status = 'cancelled' WHERE id = ? AND status IN ('new','accepted')", [id]);
-    if (!r.affectedRows) return false;
-    for (const i of items) {
-      const vid = Number(i.variantId), qty = Math.floor(Number(i.qty));
-      if (vid > 0 && qty > 0) await t.exec("UPDATE product_variants SET stock = stock + ? WHERE id = ? AND stock IS NOT NULL", [qty, vid]);
+export async function orderAction(_: OrderActionState, f: FormData): Promise<OrderActionState> {
+  try {
+    const { brandId, o } = await mine(f);
+    switch (String(f.get("do"))) {
+      case "accept":
+        if (o.status !== "new") return { error: "Only new orders can be accepted." };
+        await exec("UPDATE orders SET status = 'accepted' WHERE id = ?", [o.id]);
+        return done("Accepted. Pack it, then book the DTDC pickup.");
+      case "book": {
+        if (o.status !== "accepted" && o.status !== "new") return { error: `This order is already ${o.status}.` };
+        const awb = await bookOrder(o.id, brandId);
+        return done(`Booked with DTDC. AWB ${awb}. Print the label and stick it on the parcel.`);
+      }
+      case "ship": {
+        // Booked at a DTDC counter (or anywhere outside the site): the kitchen types the consignment number from the slip.
+        const awb = cleanAwb(f.get("awb"));
+        if (!awb) return { error: "Enter the DTDC consignment number from the booking slip (6 to 20 letters and digits)." };
+        if (o.courier === "dtdc" && o.awb) return { error: "This parcel was booked through the site. Cancel the pickup first to use another number." };
+        if (!["new", "accepted", "dispatched"].includes(o.status)) return { error: `This order is already ${o.status}.` };
+        const same = o.awb === awb;
+        await exec(
+          `UPDATE orders SET status = 'dispatched', courier = 'dtdc-slip', awb = ?, dispatched_at = COALESCE(dispatched_at, NOW())
+             ${same ? "" : ", tracking_status = NULL, tracking_events = NULL, tracked_at = NULL"} WHERE id = ?`,
+          [awb, o.id],
+        );
+        return done(o.status === "dispatched" ? `DTDC number changed to ${awb}.` : `Marked shipped with DTDC ${awb}.`);
+      }
+      case "track": {
+        if (!o.awb) return { error: "This order has no DTDC number yet." };
+        if (!dtdcCanTrack()) return { error: "Live tracking isn't connected yet (add DTDC_TRACK_USER and DTDC_TRACK_PASSWORD). Use \"Track on DTDC\" meanwhile." };
+        const t = await refreshTracking({ ...o, status: o.status === "delivered" ? "dispatched" : o.status });
+        if (!t) return { error: "Couldn't check this parcel." };
+        return done(t.delivered ? `DTDC: ${t.status}. Marked as delivered.` : `DTDC: ${t.status}. Not delivered yet.`);
+      }
+      case "delivered":
+        if (o.status !== "dispatched") return { error: "Only shipped orders can be marked delivered." };
+        await exec("UPDATE orders SET status = 'delivered', delivered_at = NOW() WHERE id = ?", [o.id]);
+        return done("Marked as delivered.");
+      case "not-delivered":
+        if (o.status !== "delivered") return { error: "This order isn't marked delivered." };
+        await exec("UPDATE orders SET status = 'dispatched', delivered_at = NULL WHERE id = ?", [o.id]);
+        return done("Back to shipped, not delivered yet.");
+      case "cancel-shipment":
+        if (o.status !== "dispatched") return { error: "The parcel is no longer waiting for pickup." };
+        if (o.courier !== "dtdc") return { error: "This number was typed in, not booked through the site. Cancel it at DTDC." };
+        await cancelOrderShipment(o.id, brandId);
+        return done("DTDC booking cancelled. The order is back to accepted.");
+      case "cancel": {
+        if (o.awb) return { error: "Cancel the DTDC booking first." };
+        if (o.status !== "new" && o.status !== "accepted") return { error: `This order is already ${o.status}.` };
+        // Put the stock back.
+        const items = (() => { try { return JSON.parse(o.items) as { variantId: string; qty: number }[]; } catch { return []; } })();
+        await tx(async (t) => {
+          await t.exec("UPDATE orders SET status = 'cancelled' WHERE id = ?", [o.id]);
+          for (const i of items) await t.exec("UPDATE product_variants SET stock = stock + ? WHERE id = ? AND stock IS NOT NULL", [Number(i.qty) || 0, Number(i.variantId) || 0]);
+        });
+        return done("Order cancelled and stock put back. Let the customer know.");
+      }
+      default:
+        return { error: "Unknown action." };
     }
-    return true;
-  });
-  refresh();
-  revalidatePath("/", "layout");
-  return ok ? { ok: true } : { ok: false, error: "This order has changed. Refresh the page." };
-}
-
-/** Marks an order shipped by DTDC with its consignment number. Also used to correct the number later. */
-export async function markShipped(id: number, consignment: string): Promise<Done> {
-  const cn = cleanConsignment(consignment);
-  if (!cn) return { ok: false, error: "Enter the DTDC consignment number from the booking slip (letters and digits, 6 to 20 long)." };
-  return move(
-    id, ["new", "accepted", "dispatched"],
-    // MySQL applies SET left to right: clear the saved DTDC status only if the number changed, before overwriting it.
-    "tracking_status = IF(tracking_no <=> ?, tracking_status, NULL), tracking_checked_at = IF(tracking_no <=> ?, tracking_checked_at, NULL), " +
-      "status = 'dispatched', courier = 'DTDC', tracking_no = ?, shipped_at = COALESCE(shipped_at, NOW())",
-    [cn, cn, cn],
-  );
-}
-
-/** Delivered (true) or, to undo a mistake, back to shipped and not delivered (false). */
-export async function setDelivered(id: number, delivered: boolean): Promise<Done> {
-  return delivered
-    ? move(id, ["dispatched"], "status = 'delivered', delivered_at = NOW()")
-    : move(id, ["delivered"], "status = 'dispatched', delivered_at = NULL");
-}
-
-export type TrackAnswer = TrackResult | { ok: false; error: string; noApi: true };
-
-/** Asks DTDC for the live status, saves it on the order, and marks the order delivered when DTDC says so. */
-export async function checkDtdc(id: number): Promise<TrackAnswer> {
-  const o = await myOrder(id);
-  if (!o) return { ok: false, error: "Order not found." };
-  if (!o.tracking_no) return { ok: false, error: "Add the DTDC consignment number first." };
-  const tracker = dtdcTrackerOrNull();
-  if (!tracker) return { ok: false, noApi: true, error: "DTDC live tracking isn't set up yet. Open DTDC's tracking page instead." };
-  const r = await tracker.track(o.tracking_no);
-  if (r.ok) {
-    await exec(
-      `UPDATE orders SET tracking_status = ?, tracking_checked_at = NOW()
-         ${r.delivered ? ", status = IF(status = 'dispatched', 'delivered', status), delivered_at = IF(status = 'delivered', COALESCE(delivered_at, NOW()), delivered_at)" : ""}
-       WHERE id = ?`,
-      [r.status.slice(0, 160), id],
-    );
-    refresh();
+  } catch (e) {
+    return fail(e);
   }
-  return r;
 }

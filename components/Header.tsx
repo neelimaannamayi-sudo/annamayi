@@ -88,7 +88,7 @@ function SearchBox({ className = "" }: { className?: string }) {
         value={q}
         onChange={(e) => setQ(e.target.value)}
         type="search"
-        placeholder="Search avakaya, chakli, Kolkata sweets…"
+        placeholder="Search gongura, tomato pickle, cookies…"
         aria-label="Search home-made food"
         className="h-12 w-full rounded-full border border-clay bg-white pr-36 pl-11 text-[15px] placeholder:text-muted/80 focus:border-chilli focus:outline-none"
       />
@@ -112,8 +112,8 @@ export default function Header({ user }: { user: HeaderUser }) {
     <header className="sticky top-0 z-40 border-b border-clay/70 bg-paper/95 backdrop-blur supports-[backdrop-filter]:bg-paper/85">
       <div className="bg-ink text-paper/90">
         <div className="container-page flex h-9 items-center justify-between text-[12.5px]">
-          <p><span className="text-turmeric">●</span>&nbsp; Cooked in real homes, by verified home chefs</p>
-          <p className="hidden md:block">Kitchen offers on free delivery &amp; discounts · Same-day fresh meals in-city &nbsp;·&nbsp; <Link href="/brand/register" className="underline decoration-turmeric underline-offset-4 hover:text-turmeric">Sell your cooking</Link></p>
+          <p><span className="text-turmeric">●</span>&nbsp; Now open: Andhra pickles &amp; home-baked cookies</p>
+          <p className="hidden md:block">Ships across India &nbsp;·&nbsp; Kitchen registrations open &nbsp;·&nbsp; <Link href="/brand/register" className="underline decoration-turmeric underline-offset-4 hover:text-turmeric">Sell your cooking</Link></p>
         </div>
       </div>
 
@@ -158,12 +158,12 @@ export default function Header({ user }: { user: HeaderUser }) {
         {categories.map((c) => {
           const active = path === `/c/${c.slug}`;
           return (
-            <Link key={c.slug} href={`/c/${c.slug}`} className={`shrink-0 border-b-2 pt-1 pb-3 font-medium transition-colors ${active ? "border-chilli text-chilli" : "border-transparent text-ink-soft hover:text-ink"}`}>
+            <Link key={c.slug} href={`/c/${c.slug}`} className={`flex shrink-0 items-center gap-1.5 border-b-2 pt-1 pb-3 font-medium transition-colors ${active ? "border-chilli text-chilli" : c.live ? "border-transparent text-ink-soft hover:text-ink" : "border-transparent text-muted/80 hover:text-ink-soft"}`}>
               {c.name}
+              {!c.live && <span className="rounded-full bg-cream px-1.5 py-px text-[10px] font-semibold tracking-wide text-muted uppercase">Soon</span>}
             </Link>
           );
         })}
-        <Link href="/search?sort=newest" className="shrink-0 border-b-2 border-transparent pt-1 pb-3 font-medium text-ink-soft hover:text-ink">New this week</Link>
         <Link href="/reviews" className={`shrink-0 border-b-2 pt-1 pb-3 font-medium transition-colors ${path === "/reviews" ? "border-chilli text-chilli" : "border-transparent text-ink-soft hover:text-ink"}`}>Reviews</Link>
       </nav>
     </header>

@@ -153,7 +153,7 @@ export default function Checkout() {
         setBusy(false);
         return;
       }
-      // Payment gateway and shipment booking go here (see README: Razorpay, Shiprocket create-order, Borzo create-order).
+      // Payment gateway goes here (see README). The kitchen books the DTDC pickup from its Orders page.
       sessionStorage.setItem("annamayi.lastOrder", JSON.stringify(order));
       clear();
       router.push("/order-confirmed");
@@ -244,9 +244,7 @@ export default function Checkout() {
                     </div>
                   );
                 })}
-                {quotes.mock && (quotes.mock.courier || quotes.mock.local) && (
-                  <p className="text-xs text-muted">Demo prices: add Shiprocket and Borzo API keys in .env.local for live rates.</p>
-                )}
+                <p className="text-xs text-muted">Packaged food ships with DTDC courier. You'll get the DTDC tracking number once the kitchen hands over your parcel.</p>
               </div>
             )}
             {errors.delivery && <p className="mt-3 text-sm text-chilli">{errors.delivery}</p>}

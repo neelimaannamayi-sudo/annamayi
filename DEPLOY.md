@@ -114,8 +114,10 @@ In `.env.local` set at least:
 | `ADMIN_PASSWORD` | a strong password | Leave blank to have one generated and printed once |
 | `SEED_SAMPLE` | `0` | `0` = start with an empty shop; `1` = add the 10 sample kitchens and their products |
 | `NEXT_PUBLIC_GOOGLE_MAPS_API_KEY` | | Optional. Restrict the key to `https://yourdomain.in/*`. **Rebuild** after changing it |
-| `SHIPROCKET_EMAIL` / `SHIPROCKET_PASSWORD`, `BORZO_API_TOKEN`, `BORZO_SANDBOX` | | Optional, for live courier rates. Without them the site uses estimates |
-| `DTDC_TRACKING_TOKEN`, or `DTDC_USERNAME` / `DTDC_PASSWORD` | | Optional, for live DTDC delivery status on the kitchen orders page. Without them kitchens get a link to DTDC's tracking page |
+| `DTDC_API_KEY`, `DTDC_CUSTOMER_CODE` | | DTDC booking and labels. Without them checkout still prices DTDC delivery, but kitchens can't book pickups |
+| `DTDC_TRACK_USER` / `DTDC_TRACK_PASSWORD`, or `DTDC_TRACK_TOKEN` | | Live DTDC tracking on the Orders and account pages. Without them kitchens get a link to DTDC's tracking page |
+| `DTDC_RATES`, `DTDC_COD`, `DTDC_SERVICE_TYPE`, `DTDC_COMMODITY_ID`, `DTDC_SANDBOX`, `DTDC_BOX_CM` | | Your DTDC rate card and contract details (see `.env.example`). Remove `DTDC_SANDBOX` for live |
+| `BORZO_API_TOKEN`, `BORZO_SANDBOX` | | Optional, same-day riders for fresh food. Without them the site uses estimates |
 
 ## 4. Install, set up the database, build
 

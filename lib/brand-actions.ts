@@ -5,7 +5,7 @@ import { revalidatePath } from "next/cache";
 import { exec, one, tx } from "./db.ts";
 import { requireRole } from "./auth/session.ts";
 import { brandForUser } from "./catalog.ts";
-import { categories, regions, tagLabels, type Tone } from "./data.ts";
+import { categories, liveCategories, regions, tagLabels, type Tone } from "./data.ts";
 import { slugify } from "./slug.ts";
 import { deleteImage, saveImage } from "./uploads.ts";
 import { isPincode } from "./delivery.ts";
@@ -30,7 +30,7 @@ export async function saveProduct(_: FormState, f: FormData): Promise<FormState>
   if (id && !existing) return { error: "Product not found." };
 
   if (fields.name.length < 3) return { error: "Give the product a name.", fields };
-  if (!categories.some((c) => c.slug === fields.category)) return { error: "Pick a category.", fields };
+  if (!liveCategories.some((c) => c.slug === fields.category)) return { error: `Pick a category. Right now Annamayi sells ${liveCategories.map((c) => c.name.toLowerCase()).join(" and ")}.`, fields };
   if (!regions.includes(fields.region)) return { error: "Pick a region.", fields };
   if (!["veg", "nonveg", "egg"].includes(fields.diet)) return { error: "Pick veg, egg or non-veg.", fields };
   if (!/^\d+\s*(day|days|month|months)$|^Same day$/i.test(fields.shelfLife)) return { error: 'Shelf life should look like "Same day", "5 days" or "6 months".', fields };
@@ -127,7 +127,7 @@ export async function deleteProduct(f: FormData) {
 
 export async function saveBrandProfile(_: FormState, f: FormData): Promise<FormState> {
   const brand = await myBrand();
-  const fields = Object.fromEntries(["kitchen", "city", "region", "pincode", "phone", "fssai", "speciality", "story", "freeAbove", "packPrice", "discAbove", "discPct"].map((k) => [k, str(f, k)]));
+  const fields = Object.fromEntries(["kitchen", "city", "region", "pincode", "addressLine", "state", "phone", "fssai", "speciality", "story", "freeAbove", "packPrice", "discAbove", "discPct"].map((k) => [k, str(f, k)]));
   // Cart offers: blank = site default / none.
   const num = (k: string) => (fields[k] === "" ? null : /^\d+$/.test(fields[k]) ? Number(fields[k]) : NaN);
   const freeAbove = num("freeAbove"), packPrice = num("packPrice"), discAbove = num("discAbove"), discPct = num("discPct");
@@ -141,11 +141,13 @@ export async function saveBrandProfile(_: FormState, f: FormData): Promise<FormS
   if (!regions.includes(fields.region)) return { error: "Pick a region.", fields };
   if (!isPincode(fields.pincode)) return { error: "Enter a 6-digit pickup pincode.", fields };
   if (!/^[6-9]\d{9}$/.test(fields.phone)) return { error: "Enter a 10-digit mobile number.", fields };
+  if (fields.addressLine.length > 200 || fields.state.length > 60) return { error: "Pickup address is too long.", fields };
+  if (fields.addressLine && fields.addressLine.length < 8) return { error: "Enter the full pickup address (door no., street, area).", fields };
   if (fields.fssai && !/^\d{14}$/.test(fields.fssai)) return { error: "FSSAI numbers are 14 digits.", fields };
   await exec(
-    `UPDATE brands SET kitchen_name=?, city=?, region=?, pincode=?, phone=?, fssai_number=?, speciality=?, story=?,
+    `UPDATE brands SET kitchen_name=?, city=?, region=?, pincode=?, address_line=?, state=?, phone=?, fssai_number=?, speciality=?, story=?,
        free_delivery_above=?, intl_packing_price=?, extra_discount_above=?, extra_discount_pct=? WHERE id=?`,
-    [fields.kitchen, fields.city, fields.region, fields.pincode, fields.phone, fields.fssai || null, fields.speciality, fields.story,
+    [fields.kitchen, fields.city, fields.region, fields.pincode, fields.addressLine || null, fields.state || null, fields.phone, fields.fssai || null, fields.speciality, fields.story,
       freeAbove, packPrice, discAbove, discPct, brand.id],
   );
   revalidatePath("/", "layout");

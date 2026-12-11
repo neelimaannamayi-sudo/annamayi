@@ -5,6 +5,9 @@ import { randomBytes } from "node:crypto";
 import { tx } from "./db.ts";
 import { MAX_QTY } from "./data.ts";
 import { findCoupon, kitchenTerms } from "./cart-math.ts";
+import { deliveryMode, splitParcels, variantWeightKg } from "./delivery.ts";
+import { dtdcPrice } from "./shipping/rates.ts";
+import { providerFor } from "./shipping/index.ts";
 
 export const NOTE_MAX = 300;
 
@@ -13,7 +16,7 @@ export type PlaceOrderInput = {
   method: string;
   coupon?: string;
   items: { variantId: string | number; qty: number }[];
-  /** Per kitchen (slug): customer's choices and the delivery fee of the carrier they picked. */
+  /** Per kitchen (slug): customer's choices. Any delivery amount sent here is ignored: it's priced on the server. */
   kitchens?: Record<string, { intlPacking?: boolean; note?: string; delivery?: number }>;
 };
 
@@ -23,8 +26,8 @@ export type PlaceOrderResult =
   | { ok: false; status: number; error: string; problems?: StockProblem[] };
 
 type Row = {
-  id: number; label: string; price: number; in_stock: number; stock: number | null; name: string; live: number;
-  brand_id: number; b_slug: string; b_kitchen: string;
+  id: number; label: string; price: number; in_stock: number; stock: number | null; name: string; live: number; shelf_life: string;
+  brand_id: number; b_slug: string; b_kitchen: string; b_pincode: string;
   free_delivery_above: number | null; intl_packing_price: number | null; extra_discount_above: number | null; extra_discount_pct: number | null;
 };
 
@@ -38,6 +41,7 @@ export async function placeOrder(input: PlaceOrderInput, customerId: number | nu
     return { ok: false, status: 400, error: "Please check your name, phone and address." };
   if (!METHODS.includes(input.method)) return { ok: false, status: 400, error: "Choose a payment method." };
   const address = [clean(c.line1, 200), clean(c.line2, 200), clean(c.city, 80), clean(c.state, 60), pincode].filter(Boolean).join(", ");
+  const shipTo = { name, phone, line1: clean(c.line1, 200), line2: clean(c.line2, 200), city: clean(c.city, 80), state: clean(c.state, 60), pincode };
 
   const want = new Map<number, number>();
   for (const it of input.items ?? []) {
@@ -49,8 +53,8 @@ export async function placeOrder(input: PlaceOrderInput, customerId: number | nu
 
   return tx(async (t) => {
     const rows = await t.q<Row>(
-      `SELECT v.id, v.label, v.price, v.in_stock, v.stock, p.name, (p.status = 'live' AND b.status = 'approved') AS live,
-              b.id AS brand_id, b.slug AS b_slug, b.kitchen_name AS b_kitchen,
+      `SELECT v.id, v.label, v.price, v.in_stock, v.stock, p.name, p.shelf_life, (p.status = 'live' AND b.status = 'approved') AS live,
+              b.id AS brand_id, b.slug AS b_slug, b.kitchen_name AS b_kitchen, b.pincode AS b_pincode,
               b.free_delivery_above, b.intl_packing_price, b.extra_discount_above, b.extra_discount_pct
          FROM product_variants v JOIN products p ON p.id = v.product_id JOIN brands b ON b.id = p.brand_id
         WHERE v.id IN (?) FOR UPDATE`,
@@ -71,20 +75,42 @@ export async function placeOrder(input: PlaceOrderInput, customerId: number | nu
     }
 
     // Group by kitchen and price everything from the database.
-    const groups = new Map<number, { r: Row; items: { variantId: string; name: string; label: string; price: number; qty: number }[] }>();
+    const groups = new Map<number, { r: Row; items: { variantId: string; name: string; label: string; price: number; qty: number }[]; lines: Row[] }>();
     for (const [id, qty] of want) {
       const r = byId.get(id)!;
-      const g = groups.get(r.brand_id) ?? { r, items: [] };
+      const g = groups.get(r.brand_id) ?? { r, items: [], lines: [] };
       g.items.push({ variantId: String(id), name: r.name, label: r.label, price: r.price, qty });
+      g.lines.push(r);
       groups.set(r.brand_id, g);
     }
+
+    // Delivery, priced here: DTDC rate card for packaged food, the local rider's quote for fresh food.
+    const cod = input.method === "cod";
+    const shipping = new Map<number, { fee: number; weightKg: number }>();
+    for (const [brandId, g] of groups) {
+      const terms = kitchenTerms({ freeAbove: g.r.free_delivery_above });
+      const parcels = splitParcels(g.lines.map((r) => ({ chef: g.r.b_slug, mode: deliveryMode({ shelfLife: r.shelf_life }), price: r.price, qty: want.get(r.id)!, weightKg: variantWeightKg(r) })));
+      let fee = 0, weightKg = 0;
+      for (const p of parcels) {
+        weightKg += p.weightKg;
+        if (p.mode === "courier") {
+          if (terms.freeAbove == null || p.value < terms.freeAbove) fee += dtdcPrice({ from: g.r.b_pincode, to: pincode, weightKg: p.weightKg, value: p.value, cod }).total;
+        } else {
+          const opts = await providerFor("local").quote({ pickupPincode: g.r.b_pincode, dropPincode: pincode, weightKg: p.weightKg, declaredValue: p.value, cod }).catch(() => []);
+          if (!opts.length) return { ok: false as const, status: 409, error: `Fresh food from ${g.r.b_kitchen} can't be delivered to ${pincode}. Remove it or change the address.` };
+          fee += Math.min(...opts.map((o) => o.price));
+        }
+      }
+      shipping.set(brandId, { fee, weightKg: Math.round(weightKg * 100) / 100 });
+    }
+
     const parts = [...groups.values()].map(({ r, items }) => {
       const terms = kitchenTerms({ freeAbove: r.free_delivery_above, packPrice: r.intl_packing_price, discAbove: r.extra_discount_above, discPct: r.extra_discount_pct });
       const choice = input.kitchens?.[r.b_slug] ?? {};
       const subtotal = items.reduce((s, i) => s + i.price * i.qty, 0);
       const packs = items.reduce((s, i) => s + i.qty, 0);
       const intl = !!choice.intlPacking && terms.packPrice > 0;
-      const delivery = Math.min(Math.max(Math.round(Number(choice.delivery) || 0), 0), 5000);
+      const delivery = shipping.get(r.brand_id)!.fee;
       return {
         r, items, subtotal, intl,
         packing: intl ? packs * terms.packPrice : 0,
@@ -112,10 +138,10 @@ export async function placeOrder(input: PlaceOrderInput, customerId: number | nu
     for (const p of parts) {
       const total = p.subtotal - p.extra + p.packing + p.delivery - p.coupon;
       await t.exec(
-        `INSERT INTO orders (order_code, brand_id, customer_id, customer_name, phone, address, pincode, payment_method, items,
+        `INSERT INTO orders (order_code, brand_id, customer_id, customer_name, phone, address, ship_to, pincode, payment_method, items, weight_kg,
            subtotal, kitchen_discount, intl_packing, packing_fee, delivery_fee, coupon_discount, total, instructions)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-        [code, p.r.brand_id, customerId, name, phone, address, pincode, input.method, JSON.stringify(p.items),
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        [code, p.r.brand_id, customerId, name, phone, address, JSON.stringify(shipTo), pincode, input.method, JSON.stringify(p.items), shipping.get(p.r.brand_id)!.weightKg,
           p.subtotal, p.extra, p.intl ? 1 : 0, p.packing, p.delivery, p.coupon, total, p.note],
       );
       await t.exec("UPDATE brands SET orders_count = orders_count + 1 WHERE id = ?", [p.r.brand_id]);

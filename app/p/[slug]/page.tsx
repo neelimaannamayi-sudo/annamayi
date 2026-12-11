@@ -9,7 +9,7 @@ import { productBreakdown, productReviews } from "@/lib/review-data.ts";
 import { RatingSummary, ReviewCard } from "@/components/Reviews.tsx";
 import WriteReview from "@/components/WriteReview.tsx";
 import { deliveryMode } from "@/lib/delivery.ts";
-import ProductArt, { tones } from "@/components/ProductArt.tsx";
+import { tones } from "@/components/ProductArt.tsx";
 import ProductThumb from "@/components/ProductThumb.tsx";
 import ProductCard from "@/components/ProductCard.tsx";
 import BuyBox from "@/components/BuyBox.tsx";
@@ -52,15 +52,8 @@ export default async function ProductPage({ params }: Props) {
       <div className="grid gap-10 lg:grid-cols-[1.05fr_1fr] lg:gap-16">
         <div className="lg:sticky lg:top-44 lg:self-start">
           <div className="overflow-hidden rounded-[24px] shadow-[0_40px_80px_-50px_rgba(60,20,10,.6)]">
-            <div className="aspect-square"><ProductThumb p={p} /></div>
+            <div className="aspect-[4/5]"><ProductThumb p={p} /></div>
           </div>
-          {!p.image && <div className="mt-3 grid grid-cols-4 gap-3" aria-hidden>
-            {[0, 1, 2, 3].map((i) => (
-              <div key={i} className={`aspect-square overflow-hidden rounded-xl ${i === 0 ? "ring-2 ring-ink ring-offset-2 ring-offset-paper" : "opacity-80"}`} style={{ background: t.bg }}>
-                <div className="h-full w-full" style={{ transform: `scale(${1 + i * 0.35}) translateY(${i * 6}%)` }}><ProductArt {...p} slug={`${p.slug}-t${i}`} /></div>
-              </div>
-            ))}
-          </div>}
         </div>
 
         <div>
@@ -76,7 +69,7 @@ export default async function ProductPage({ params }: Props) {
           {p.localName && <p className="mt-1 text-muted">{p.localName}</p>}
           <div className="mt-4 flex flex-wrap items-center gap-x-5 gap-y-2">
             <a href="#reviews"><Stars rating={stats.avg} reviews={stats.count} size="md" /></a>
-            <SpiceMeter level={p.spice} showLabel />
+            {p.spice > 0 && <SpiceMeter level={p.spice} showLabel />}
           </div>
           <p className="mt-6 text-lg leading-relaxed text-ink-soft">{p.blurb}</p>
 

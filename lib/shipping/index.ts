@@ -1,30 +1,22 @@
 import type { DeliveryMode } from "../delivery.ts";
 import type { ShippingProvider } from "./types.ts";
-import { mockHyperlocal, mockShiprocket } from "./mock.ts";
-import { shiprocketProvider } from "./shiprocket.ts";
+import { mockHyperlocal } from "./mock.ts";
+import { dtdcProvider } from "./dtdc.ts";
 import { borzoProvider } from "./borzo.ts";
-import { dtdcTracker } from "./dtdc.ts";
-import type { TrackingProvider } from "./tracking.ts";
+import { usingDefaultRates } from "./rates.ts";
 
-/** Picks real providers when credentials are present in .env.local, otherwise the mocks. */
+/**
+ * Packaged food (pickles, cookies…) ships with DTDC anywhere in India.
+ * Fresh, short-life food goes by a same-day rider within the kitchen's city (Borzo, or an estimate without a token).
+ */
 export function providerFor(mode: DeliveryMode): ShippingProvider {
-  if (mode === "courier") {
-    const { SHIPROCKET_EMAIL: e, SHIPROCKET_PASSWORD: p } = process.env;
-    return e && p ? shiprocketProvider(e, p) : mockShiprocket;
-  }
+  if (mode === "courier") return dtdcProvider;
   const t = process.env.BORZO_API_TOKEN;
   return t ? borzoProvider(t, { sandbox: process.env.BORZO_SANDBOX === "1" }) : mockHyperlocal;
 }
 
+/** Which prices are still placeholders: DTDC without your contract rate card, local delivery without Borzo. */
 export const usingMocks = () => ({
-  courier: !(process.env.SHIPROCKET_EMAIL && process.env.SHIPROCKET_PASSWORD),
+  courier: usingDefaultRates(),
   local: !process.env.BORZO_API_TOKEN,
 });
-
-/** DTDC live tracking, or null when no credentials are set (the dashboard then links to DTDC's public tracking page). */
-export function dtdcTrackerOrNull(): TrackingProvider | null {
-  const { DTDC_TRACKING_TOKEN: token, DTDC_USERNAME: username, DTDC_PASSWORD: password } = process.env;
-  if (token) return dtdcTracker({ token });
-  if (username && password) return dtdcTracker({ username, password });
-  return null;
-}

@@ -26,7 +26,7 @@ export default function CartPage() {
         <div className="mx-auto max-w-xl text-left">{dropped}</div>
         <p className="eyebrow">Your cart</p>
         <h1 className="mt-3 text-4xl font-medium">Nothing in the tiffin yet.</h1>
-        <p className="mt-3 text-muted">Start with something everyone loves: a jar of avakaya, or a box of pinni.</p>
+        <p className="mt-3 text-muted">Start with something everyone loves: a jar of gongura pickle, or a pack of butter cookies.</p>
         <Link href="/search?sort=popular" className="mt-8 inline-flex h-12 items-center rounded-full bg-chilli px-6 font-semibold text-white">Browse best sellers</Link>
       </div>
     );

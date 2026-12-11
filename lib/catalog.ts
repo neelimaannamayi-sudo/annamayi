@@ -1,6 +1,6 @@
 import { cache } from "react";
 import { q, one } from "./db.ts";
-import type { Chef, Diet, Product, Tone } from "./data.ts";
+import { liveCategories, type Chef, type Diet, type Product, type Tone } from "./data.ts";
 
 type ProductRow = {
   id: number; slug: string; name: string; local_name: string | null; category_slug: string; region: string; diet: Diet; spice: number;
@@ -13,7 +13,7 @@ type VariantRow = { id: number; product_id: number; label: string; price: number
 
 export type BrandRow = {
   id: number; user_id: number; slug: string; kitchen_name: string; owner_name: string; initials: string; city: string; region: string;
-  pincode: string; phone: string; fssai_number: string | null; speciality: string; story: string | null;
+  pincode: string; address_line: string | null; state: string | null; phone: string; fssai_number: string | null; speciality: string; story: string | null;
   status: "pending" | "approved" | "rejected" | "suspended"; verified: number; rating: number; orders_count: number; since_year: number; admin_note: string | null;
   free_delivery_above: number | null; intl_packing_price: number | null; extra_discount_above: number | null; extra_discount_pct: number | null;
 };
@@ -49,7 +49,8 @@ async function attach(rows: ProductRow[]): Promise<Product[]> {
     .filter((p) => p.variants.length > 0);
 }
 
-const LIVE = `p.status = 'live' AND b.status = 'approved'`;
+/** On sale: approved kitchen, live product, and a category that is open (not "coming soon"). */
+const LIVE = `p.status = 'live' AND b.status = 'approved' AND p.category_slug IN (${liveCategories.map((c) => `'${c.slug}'`).join(", ")})`;
 
 /** Everything customers can see. Cached per request. */
 export const liveProducts = cache(async (): Promise<Product[]> =>
@@ -75,8 +76,9 @@ export const toChef = (b: BrandRow): Chef => ({
   initials: b.initials, pincode: b.pincode,
 });
 
+/** Approved kitchens that have something on sale right now. */
 export const approvedBrands = cache(async (): Promise<Chef[]> =>
-  (await q<BrandRow>(`SELECT * FROM brands WHERE status = 'approved' ORDER BY orders_count DESC, id`)).map(toChef));
+  (await q<BrandRow>(`SELECT b.* FROM brands b WHERE b.status = 'approved' AND EXISTS (SELECT 1 FROM products p WHERE p.brand_id = b.id AND ${LIVE}) ORDER BY (b.slug = 'annamayi') DESC, b.orders_count DESC, b.id`)).map(toChef));
 
 export const approvedBrand = cache(async (slug: string) => {
   const b = await one<BrandRow>(`SELECT * FROM brands WHERE slug = ? AND status = 'approved'`, [slug]);

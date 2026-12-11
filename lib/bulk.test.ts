@@ -28,10 +28,16 @@ test("row errors are reported against the product", () => {
 
 test("missing required columns and duplicates of existing products", () => {
   assert.match(buildBulk(parseCsv("name,price\nX,100\n")).fileErrors[0], /Missing column/);
-  const csv = "name,category,region,shelf_life,description,ingredients,size,price\nRagi Laddu,Millets & Health,karnataka,20 days,Finger millet roasted in ghee with jaggery,ragi,Box,300\n";
-  const [p] = buildBulk(parseCsv(csv), ["ragi laddu"]).products;
-  assert.equal(p.category, "millets-health");
+  const csv = "name,category,region,shelf_life,description,ingredients,size,price\nRagi Cookies,Cookies,karnataka,45 days,Finger millet cookies sweetened with jaggery,ragi,200 g,200\n";
+  const [p] = buildBulk(parseCsv(csv), ["ragi cookies"]).products;
+  assert.equal(p.category, "cookies");
   assert.ok(p.errors.some((e) => e.includes("already have")));
+});
+
+test("categories that are coming soon can't be uploaded to yet", () => {
+  const csv = "name,category,region,shelf_life,description,ingredients,size,price\nRagi Laddu,Millets & Health,karnataka,20 days,Finger millet roasted in ghee with jaggery,ragi,Box,300\n";
+  const [p] = buildBulk(parseCsv(csv)).products;
+  assert.ok(p.errors.some((e) => e.includes("isn't open yet")));
 });
 
 test("stock count column: number, blank or invalid", () => {
