@@ -1,8 +1,12 @@
-import { MessageSquareText, PackageCheck } from "lucide-react";
+import Link from "next/link";
+import { MessageSquareText, PackageCheck, Search } from "lucide-react";
 import { requireRole } from "@/lib/auth/session.ts";
 import { brandForUser } from "@/lib/catalog.ts";
 import { q } from "@/lib/db.ts";
 import { inr } from "@/lib/format.ts";
+import { ORDER_FILTERS, STATUS_LABEL, STATUS_STYLE, TODAY_SQL, asFilter, orderWhere, type OrderFilter } from "@/lib/order-filters.ts";
+import { dtdcTrackerOrNull } from "@/lib/shipping/index.ts";
+import OrderActions from "@/components/OrderActions.tsx";
 
 export const metadata = { title: "Orders" };
 
@@ -10,22 +14,74 @@ type OrderRow = {
   id: number; order_code: string; customer_name: string; phone: string; address: string; payment_method: string; items: string;
   subtotal: number; kitchen_discount: number; intl_packing: number; packing_fee: number; delivery_fee: number; coupon_discount: number;
   total: number; instructions: string | null; status: string; created_at: string;
+  tracking_no: string | null; tracking_status: string | null; tracking_checked_at: string | null; shipped_at: string | null; delivered_at: string | null;
 };
 type Item = { name: string; label: string; price: number; qty: number };
 
 const PAY: Record<string, string> = { upi: "UPI", card: "Card", netbanking: "Net banking", cod: "Cash on delivery" };
 
-export default async function BrandOrders() {
+const when = (d: string | null) => (d ? new Date(d.replace(" ", "T")).toLocaleString("en-IN", { day: "numeric", month: "short", hour: "numeric", minute: "2-digit" }) : "");
+
+export default async function BrandOrders({ searchParams }: { searchParams: Promise<{ f?: string; q?: string }> }) {
   const u = await requireRole("brand");
   const b = (await brandForUser(u.id))!;
-  const orders = await q<OrderRow>("SELECT * FROM orders WHERE brand_id = ? ORDER BY created_at DESC, id DESC LIMIT 200", [b.id]);
+  const sp = await searchParams;
+  const filter = asFilter(sp.f);
+  const search = String(sp.q ?? "").trim().slice(0, 60);
+  const w = orderWhere(filter, search);
+  const [orders, [counts]] = await Promise.all([
+    q<OrderRow>(`SELECT * FROM orders WHERE brand_id = ? AND ${w.sql} ORDER BY created_at DESC, id DESC LIMIT 200`, [b.id, ...w.params]),
+    q<Record<OrderFilter, number>>(
+      `SELECT COUNT(*) AS \`all\`, COALESCE(SUM(${TODAY_SQL}), 0) AS today,
+              COALESCE(SUM(status = 'new'), 0) AS new, COALESCE(SUM(status = 'accepted'), 0) AS accepted, COALESCE(SUM(status = 'dispatched'), 0) AS shipped,
+              COALESCE(SUM(status = 'delivered'), 0) AS delivered, COALESCE(SUM(status = 'cancelled'), 0) AS cancelled
+         FROM orders WHERE brand_id = ?`,
+      [b.id],
+    ),
+  ]);
+  const live = !!dtdcTrackerOrNull();
+  const href = (f: OrderFilter) => {
+    const p = new URLSearchParams();
+    if (f !== "all") p.set("f", f);
+    if (search) p.set("q", search);
+    const s = p.toString();
+    return s ? `/brand/orders?${s}` : "/brand/orders";
+  };
+  const filtered = filter !== "all" || !!search;
 
   return (
     <div>
       <h1 className="text-3xl">Orders</h1>
-      <p className="mt-1 mb-8 text-muted">{orders.length ? `${orders.length} most recent orders. Read special instructions before you start cooking.` : "New orders will show up here."}</p>
+      <p className="mt-1 mb-6 text-muted">
+        {Number(counts?.all) ? "Accept new orders, read special instructions before you cook, then mark each one shipped with its DTDC number." : "New orders will show up here."}
+      </p>
+
+      <div className="mb-6 space-y-3">
+        <nav className="flex gap-2 overflow-x-auto pb-1" aria-label="Filter orders">
+          {ORDER_FILTERS.map((f) => {
+            const on = f.key === filter;
+            return (
+              <Link key={f.key} href={href(f.key)} aria-current={on ? "page" : undefined}
+                className={`shrink-0 rounded-full border px-4 py-1.5 text-sm font-semibold ${on ? "border-ink bg-ink text-paper" : "border-clay bg-white text-ink-soft hover:border-ink hover:text-ink"}`}>
+                {f.label} <span className={on ? "opacity-70" : "text-muted"}>{Number(counts?.[f.key] ?? 0)}</span>
+              </Link>
+            );
+          })}
+        </nav>
+        <form action="/brand/orders" className="flex max-w-xl gap-2">
+          {filter !== "all" && <input type="hidden" name="f" value={filter} />}
+          <label className="relative flex-1">
+            <span className="sr-only">Search orders</span>
+            <Search className="pointer-events-none absolute top-1/2 left-3.5 h-4 w-4 -translate-y-1/2 text-muted" />
+            <input name="q" defaultValue={search} placeholder="Order number, customer, phone or DTDC number" className="h-10 w-full rounded-full border border-clay bg-white pr-4 pl-10 text-sm" />
+          </label>
+          <button className="h-10 rounded-full bg-ink px-5 text-sm font-semibold text-paper hover:bg-ink-soft">Search</button>
+          {search && <Link href={filter === "all" ? "/brand/orders" : `/brand/orders?f=${filter}`} className="flex h-10 items-center px-2 text-sm text-muted hover:text-ink">Clear</Link>}
+        </form>
+      </div>
+
       {orders.length === 0 ? (
-        <div className="rounded-3xl border border-dashed border-clay py-16 text-center text-muted">No orders yet.</div>
+        <div className="rounded-3xl border border-dashed border-clay py-16 text-center text-muted">{filtered ? "No orders match. Try another filter or search." : "No orders yet."}</div>
       ) : (
         <ul className="space-y-4">
           {orders.map((o) => {
@@ -33,8 +89,12 @@ export default async function BrandOrders() {
             return (
               <li key={o.id} className="overflow-hidden rounded-2xl border border-clay bg-white">
                 <div className="flex flex-wrap items-center justify-between gap-2 border-b border-clay bg-cream/50 px-5 py-3 text-sm">
-                  <span><b>#{o.order_code}</b> <span className="text-muted">· {new Date(o.created_at.replace(" ", "T")).toLocaleString("en-IN", { day: "numeric", month: "short", hour: "numeric", minute: "2-digit" })}</span></span>
-                  <span className="rounded-full bg-turmeric-soft px-2.5 py-0.5 text-xs font-semibold capitalize">{o.status}</span>
+                  <span><b>#{o.order_code}</b> <span className="text-muted">· {when(o.created_at)}</span></span>
+                  <span className="flex flex-wrap items-center gap-2">
+                    {o.status === "dispatched" && o.shipped_at && <span className="text-xs text-muted">Shipped {when(o.shipped_at)}</span>}
+                    {o.status === "delivered" && o.delivered_at && <span className="text-xs text-muted">Delivered {when(o.delivered_at)}</span>}
+                    <span className={`rounded-full px-2.5 py-0.5 text-xs font-semibold ${STATUS_STYLE[o.status] ?? "bg-cream"}`}>{STATUS_LABEL[o.status] ?? o.status}</span>
+                  </span>
                 </div>
                 <div className="grid gap-5 p-5 md:grid-cols-[1fr_260px]">
                   <div>
@@ -62,6 +122,9 @@ export default async function BrandOrders() {
                     <p className="pt-1 text-xs text-muted">{PAY[o.payment_method] ?? o.payment_method}</p>
                   </dl>
                 </div>
+                {o.status !== "cancelled" && (
+                  <OrderActions id={o.id} status={o.status} trackingNo={o.tracking_no} trackingStatus={o.tracking_status} checkedAt={when(o.tracking_checked_at) || null} live={live} />
+                )}
               </li>
             );
           })}

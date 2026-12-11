@@ -115,6 +115,7 @@ In `.env.local` set at least:
 | `SEED_SAMPLE` | `0` | `0` = start with an empty shop; `1` = add the 10 sample kitchens and their products |
 | `NEXT_PUBLIC_GOOGLE_MAPS_API_KEY` | | Optional. Restrict the key to `https://yourdomain.in/*`. **Rebuild** after changing it |
 | `SHIPROCKET_EMAIL` / `SHIPROCKET_PASSWORD`, `BORZO_API_TOKEN`, `BORZO_SANDBOX` | | Optional, for live courier rates. Without them the site uses estimates |
+| `DTDC_TRACKING_TOKEN`, or `DTDC_USERNAME` / `DTDC_PASSWORD` | | Optional, for live DTDC delivery status on the kitchen orders page. Without them kitchens get a link to DTDC's tracking page |
 
 ## 4. Install, set up the database, build
 

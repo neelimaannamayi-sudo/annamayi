@@ -109,9 +109,15 @@ CREATE TABLE IF NOT EXISTS orders (
   coupon_discount  INT UNSIGNED NOT NULL DEFAULT 0,
   total            INT UNSIGNED NOT NULL,
   instructions     VARCHAR(500) NULL,
-  status           ENUM('new','accepted','dispatched','delivered','cancelled') NOT NULL DEFAULT 'new',
+  status           ENUM('new','accepted','dispatched','delivered','cancelled') NOT NULL DEFAULT 'new',  -- dispatched = shipped
+  courier          VARCHAR(30)  NULL,                 -- "DTDC"
+  tracking_no      VARCHAR(30)  NULL,                 -- courier consignment number
+  tracking_status  VARCHAR(160) NULL,                 -- last status from the courier's tracking API
+  tracking_checked_at TIMESTAMP NULL,
+  shipped_at       TIMESTAMP NULL,
+  delivered_at     TIMESTAMP NULL,
   created_at       TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
-  INDEX (order_code), INDEX (brand_id, created_at),
+  INDEX (order_code), INDEX (brand_id, created_at), INDEX brand_status (brand_id, status),
   CONSTRAINT fk_orders_brand FOREIGN KEY (brand_id) REFERENCES brands(id) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
