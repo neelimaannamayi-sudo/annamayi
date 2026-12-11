@@ -1,7 +1,7 @@
 /* Bulk product upload: CSV parsing and row validation.
    Pure functions, shared by the browser preview and the server import. */
 
-import { categories, regions, tagLabels } from "./data.ts";
+import { liveCategories, regions, tagLabels } from "./data.ts";
 
 /** Template columns. One row per size; rows with the same product name become one product. */
 export const BULK_COLUMNS = [
@@ -15,7 +15,7 @@ export const BULK_MAX_ROWS = 1000;
 export const BULK_HELP: Record<Col, string> = {
   name: "Product name. Repeat it on extra rows to add more sizes.",
   local_name: "Optional. Name in the local script, e.g. ఆవకాయ",
-  category: categories.map((c) => c.slug).join(", "),
+  category: liveCategories.map((c) => c.slug).join(", "),
   region: regions.join(", "),
   diet: "veg, egg or nonveg",
   spice: "0 = mild … 3 = fiery",
@@ -36,7 +36,7 @@ export const BULK_HELP: Record<Col, string> = {
 export const BULK_TEMPLATE_ROWS: string[][] = [
   ["Avakaya Mango Pickle", "ఆవకాయ", "pickles", "Andhra", "veg", "3", "6 months", "1", "no", "no-preservatives; cold-pressed-oil", "Raw mango, mustard and red chilli, sun-cured for a week in sesame oil.", "Raw mango, sesame oil, mustard, red chilli, salt, fenugreek", "Use a dry spoon. Keep away from moisture.", "250 g", "240", "280", "yes", "60"],
   ["Avakaya Mango Pickle", "", "", "", "", "", "", "", "", "", "", "", "", "500 g", "450", "520", "no", ""],
-  ["Ragi Laddu", "", "millets-health", "Karnataka", "veg", "0", "20 days", "2", "yes", "millet; refined-sugar-free", "Finger millet roasted in ghee and bound with jaggery. No refined sugar.", "Ragi flour, jaggery, ghee, cardamom", "", "Box of 10", "320", "", "", ""],
+  ["Ragi Jaggery Cookies", "", "cookies", "Karnataka", "veg", "0", "45 days", "2", "yes", "millet; refined-sugar-free; eggless", "Finger millet cookies sweetened with jaggery. No refined sugar.", "Ragi flour, whole wheat flour, jaggery, butter, cardamom", "", "Box of 10", "320", "", "", ""],
 ];
 
 export function templateCsv() {
@@ -125,8 +125,8 @@ export function buildBulk(table: string[][], existingNames: string[] = []): Bulk
     if (!p) {
       const errors: string[] = [];
       const catIn = norm(get("category"));
-      const cat = categories.find((c) => c.slug === catIn.replace(/ /g, "-") || norm(c.name) === catIn);
-      if (!cat) errors.push(get("category") ? `Unknown category "${get("category")}".` : "Category is missing.");
+      const cat = liveCategories.find((c) => c.slug === catIn.replace(/ /g, "-") || norm(c.name) === catIn);
+      if (!cat) errors.push(get("category") ? `"${get("category")}" isn't open yet. Use ${liveCategories.map((c) => c.slug).join(" or ")}.` : "Category is missing.");
       const region = regions.find((x) => norm(x) === norm(get("region")));
       if (!region) errors.push(get("region") ? `Unknown region "${get("region")}".` : "Region is missing.");
       const dietIn = norm(get("diet")).replace(/[- ]/g, "");

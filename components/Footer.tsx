@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { categories } from "@/lib/data.ts";
+import { liveCategories } from "@/lib/data.ts";
 import Logo from "./Logo.tsx";
 
 export default function Footer() {
@@ -9,12 +9,12 @@ export default function Footer() {
         <div className="max-w-sm">
           <Logo tone="light" />
           <p className="mt-5 text-[15px] leading-relaxed text-paper/70">
-            Annamayi means &ldquo;made of food&rdquo;. We connect families who cook beautifully with people who miss eating that way. Every kitchen is visited, every recipe is someone&rsquo;s own.
+            Annamayi means &ldquo;made of food&rdquo;. A marketplace for home-made food from verified kitchens, starting with our own Andhra pickles and home-baked cookies.
           </p>
         </div>
-        <FooterCol title="Shop" links={categories.slice(0, 6).map((c) => [c.name, `/c/${c.slug}`])} />
+        <FooterCol title="Shop" links={[...liveCategories.map((c) => [c.name, `/c/${c.slug}`]), ["All categories", "/categories"], ["Customer reviews", "/reviews"]]} />
         <FooterCol title="Home chefs" links={[["Start selling", "/brand/register"], ["Food safety standards", "/become-a-chef#safety"], ["Kitchen sign-in", "/brand/login"], ["Payout policy", "/become-a-chef"]]} />
-        <FooterCol title="Help" links={[["Customer reviews", "/reviews"], ["Track an order", "/account"], ["Returns & damaged items", "/account"], ["Contact us", "/account"], ["About Annamayi", "/"]]} />
+        <FooterCol title="Help" links={[["Track an order", "/account"], ["Returns & damaged items", "/account"], ["Contact us", "/account"], ["About Annamayi", "/"]]} />
       </div>
       <div className="border-t border-paper/10">
         <div className="container-page flex flex-col gap-2 py-6 text-xs text-paper/50 md:flex-row md:justify-between">

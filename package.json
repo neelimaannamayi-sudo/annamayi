@@ -1,6 +1,6 @@
 {
   "name": "annamayi",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "private": true,
   "main": "server.js",
   "scripts": {
@@ -9,7 +9,8 @@
     "start": "node scripts/start.mjs",
     "start:next": "next start",
     "test": "node --test --experimental-strip-types lib/*.test.ts lib/assistant/*.test.ts",
-    "db:setup": "node --experimental-strip-types --env-file-if-exists=.env.local db/setup.mts"
+    "db:setup": "node --experimental-strip-types --env-file-if-exists=.env.local db/setup.mts",
+    "db:lineup": "node --experimental-strip-types --env-file-if-exists=.env.local db/lineup.mts"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^1.13.0",

@@ -30,7 +30,7 @@ export const asFilter = (v: unknown): OrderFilter => (ORDER_FILTERS.some((f) => 
  */
 export const TODAY_SQL = "created_at >= NOW() - INTERVAL TIME_TO_SEC(TIME(UTC_TIMESTAMP() + INTERVAL 330 MINUTE)) SECOND";
 
-/** SQL condition and parameters for one filter plus a free-text search (order number, customer, phone, consignment number). */
+/** SQL condition and parameters for one filter plus a free-text search (order number, customer, phone, DTDC AWB). */
 export function orderWhere(filter: OrderFilter, search = ""): { sql: string; params: unknown[] } {
   const parts: string[] = [], params: unknown[] = [];
   if (filter === "today") parts.push(TODAY_SQL);
@@ -40,17 +40,8 @@ export function orderWhere(filter: OrderFilter, search = ""): { sql: string; par
   const s = search.trim().slice(0, 60);
   if (s) {
     const like = `%${s.replace(/[\\%_]/g, (c) => "\\" + c)}%`;
-    parts.push("(order_code LIKE ? OR customer_name LIKE ? OR phone LIKE ? OR tracking_no LIKE ?)");
+    parts.push("(order_code LIKE ? OR customer_name LIKE ? OR phone LIKE ? OR awb LIKE ?)");
     params.push(like, like, like, like);
   }
   return { sql: parts.length ? parts.join(" AND ") : "1=1", params };
 }
-
-/** What a kitchen can do next with an order in each status. */
-export const NEXT: Record<string, ("accept" | "ship" | "cancel" | "deliver" | "undeliver" | "track")[]> = {
-  new: ["accept", "ship", "cancel"],
-  accepted: ["ship", "cancel"],
-  dispatched: ["track", "deliver", "ship"],
-  delivered: ["track", "undeliver"],
-  cancelled: [],
-};

@@ -1,11 +1,11 @@
-// Creates tables, then seeds categories' sample kitchens/products and an admin account if the database is empty.
+// Creates tables, an admin account, and the Annamayi kitchen with its pickles and cookies.
 // Run with: npm run db:setup   (reads DATABASE_URL, ADMIN_EMAIL, ADMIN_PASSWORD from .env.local)
 import { readFileSync } from "node:fs";
 import { randomBytes } from "node:crypto";
 import mysql from "mysql2/promise";
 import bcrypt from "bcryptjs";
-import { sampleChefs, sampleProducts } from "./sample-data.mts";
-import { migrate, seedDefaultReviews } from "../lib/migrate.ts";
+import { syncLineup } from "./lineup.mts";
+import { migrate } from "../lib/migrate.ts";
 import { databaseUrl } from "../lib/db-url.ts";
 
 const url = databaseUrl();
@@ -61,40 +61,8 @@ if (!(adminRows as unknown[]).length) {
   console.log(`• Admin ${adminEmail} already exists`);
 }
 
-// Sample kitchens and products
-if ((await count("brands")) === 0 && process.env.SEED_SAMPLE !== "0") {
-  const demoPw = process.env.SAMPLE_BRAND_PASSWORD || randomBytes(6).toString("base64url");
-  const hash = await bcrypt.hash(demoPw, 11);
-  const brandIds = new Map<string, number>();
-  for (const c of sampleChefs) {
-    const email = `${c.slug}@kitchens.annamayi.local`;
-    const [u] = await db.query("INSERT INTO users (email, name, password_hash, role) VALUES (?, ?, ?, 'brand')", [email, c.name, hash]);
-    const userId = (u as { insertId: number }).insertId;
-    const [b] = await db.query(
-      `INSERT INTO brands (user_id, slug, kitchen_name, owner_name, initials, city, region, pincode, phone, speciality, story, status, verified, rating, orders_count, since_year)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'approved', ?, ?, ?, ?)`,
-      [userId, c.slug, c.kitchen, c.name, c.initials, c.city, c.region, c.pincode, "9000000000", c.speciality, c.story, c.verified ? 1 : 0, c.rating, c.orders, c.since],
-    );
-    brandIds.set(c.slug, (b as { insertId: number }).insertId);
-  }
-  for (const p of sampleProducts) {
-    const [r] = await db.query(
-      `INSERT INTO products (brand_id, category_slug, slug, name, local_name, region, diet, spice, shelf_life, made_to_order, dispatch_days, tags, blurb, ingredients, storage, tone, status, rating, reviews_count, created_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'live', ?, ?, ?)`,
-      [brandIds.get(p.chef), p.category, p.slug, p.name, p.localName ?? null, p.region, p.diet, p.spice, p.shelfLife, p.madeToOrder ? 1 : 0, p.dispatchDays, JSON.stringify(p.tags), p.blurb, p.ingredients, p.storage, p.tone, p.rating, p.reviews, `${p.createdAt} 10:00:00`],
-    );
-    const pid = (r as { insertId: number }).insertId;
-    for (const [i, [label, price, mrp]] of p.variants.entries()) {
-      await db.query("INSERT INTO product_variants (product_id, label, price, mrp, sort) VALUES (?, ?, ?, ?, ?)", [pid, label, price, mrp, i]);
-    }
-  }
-  const added = await seedDefaultReviews((s, p) => db.query(s, p as never[]));
-  console.log(`✓ Seeded ${sampleChefs.length} sample kitchens, ${sampleProducts.length} products and ${added} default reviews`);
-  console.log(`  Sample kitchen logins: <kitchen-slug>@kitchens.annamayi.local, e.g. lakshmi-vantillu@kitchens.annamayi.local`);
-  console.log(`  Password for all sample kitchens: ${demoPw}${process.env.SAMPLE_BRAND_PASSWORD ? " (from SAMPLE_BRAND_PASSWORD)" : "  (shown once)"}`);
-} else {
-  console.log("• Kitchens already present, sample data skipped");
-}
+// The Annamayi kitchen and its launch range (pickles and cookies). Safe to run again: only adds what's missing.
+for (const line of await syncLineup((sql, params) => db.query(sql, params as never[]))) console.log(`✓ ${line}`);
 
 await db.end();
 console.log("Done.");

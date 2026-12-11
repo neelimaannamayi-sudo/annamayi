@@ -78,13 +78,14 @@ export async function myReview(userId: number, productId: number) {
   return r ? toReview(r) : null;
 }
 
-type OrderRow = { id: number; order_code: string; items: string; status: string; created_at: string; total: number; b_kitchen: string };
+type OrderRow = { id: number; order_code: string; items: string; status: string; created_at: string; total: number; b_kitchen: string;
+  awb: string | null; tracking_status: string | null; tracked_at: string | null };
 type Item = { variantId?: string; name: string; label: string; price: number; qty: number };
 
 /** The customer's orders, each item linked to its product so it can be reviewed. */
 export async function customerOrders(userId: number) {
   const orders = await q<OrderRow>(
-    `SELECT o.id, o.order_code, o.items, o.status, o.created_at, o.total, b.kitchen_name AS b_kitchen
+    `SELECT o.id, o.order_code, o.items, o.status, o.created_at, o.total, o.awb, o.tracking_status, o.tracked_at, b.kitchen_name AS b_kitchen
        FROM orders o JOIN brands b ON b.id = o.brand_id WHERE o.customer_id = ? ORDER BY o.created_at DESC, o.id DESC LIMIT 100`,
     [userId],
   );
@@ -99,7 +100,7 @@ export async function customerOrders(userId: number) {
   const mine = await q<{ product_id: number; rating: number }>("SELECT product_id, rating FROM reviews WHERE user_id = ?", [userId]);
   const rated = new Map(mine.map((m) => [m.product_id, m.rating]));
   return parsed.map((o) => ({
-    id: o.id, code: o.order_code, status: o.status, createdAt: o.created_at, total: o.total, kitchen: o.b_kitchen,
+    id: o.id, code: o.order_code, status: o.status, createdAt: o.created_at, total: o.total, kitchen: o.b_kitchen, awb: o.awb, tracking: o.tracking_status, trackedAt: o.tracked_at,
     items: o.list.map((i) => {
       const p = byVariant.get(Number(i.variantId));
       return { name: i.name, label: i.label, qty: i.qty, price: i.price, slug: p?.live ? p.slug : null, productId: p?.pid ?? null, myRating: p ? rated.get(p.pid) ?? null : null };

@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { fixtureProducts as products } from "./test-fixtures.ts";
 import { deliveryMode, sameCity, shelfDays, variantWeightKg } from "./delivery.ts";
-import { mockHyperlocal, mockShiprocket } from "./shipping/mock.ts";
+import { mockHyperlocal } from "./shipping/mock.ts";
 
 test("shelf life parsing", () => {
   assert.equal(shelfDays("Same day"), 0);
@@ -29,11 +29,8 @@ test("same city by pincode prefix", () => {
   assert.ok(!sameCity("500002", "560034"));
 });
 
-test("mock couriers include Amazon Shipping; hyperlocal refuses other cities", async () => {
+test("hyperlocal refuses other cities", async () => {
   const req = { pickupPincode: "520010", dropPincode: "560034", weightKg: 0.6, declaredValue: 440, cod: false };
-  const c = await mockShiprocket.quote(req);
-  assert.ok(c.some((o) => o.carrier === "Amazon Shipping"));
-  assert.ok(c.every((o) => o.price > 0));
   assert.deepEqual(await mockHyperlocal.quote(req), []);
   const local = await mockHyperlocal.quote({ ...req, pickupPincode: "500002", dropPincode: "500034" });
   assert.ok(local.length > 0 && local[0].etaDays === 0);

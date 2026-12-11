@@ -71,18 +71,24 @@ export type Chef = {
   pincode: string;
 };
 
-export type Category = { slug: string; name: string; note: string; tone: Tone };
+/** `live` categories are on sale now; the rest show as "Coming soon". */
+export type Category = { slug: string; name: string; note: string; tone: Tone; live: boolean };
 
 export const categories: Category[] = [
-  { slug: "pickles", name: "Pickles", note: "Sun-cured, oil-sealed", tone: "chilli" },
-  { slug: "podis-masalas", name: "Podis & Masalas", note: "Stone-ground in small lots", tone: "turmeric" },
-  { slug: "sweets", name: "Sweets", note: "Ghee, jaggery, patience", tone: "plum" },
-  { slug: "snacks", name: "Snacks", note: "For the 4 pm chai", tone: "clay" },
-  { slug: "ready-meals", name: "Ready Meals", note: "Cooked today, at your door", tone: "leaf" },
-  { slug: "bakes", name: "Home Bakes", note: "Small-oven cakes & cookies", tone: "turmeric" },
-  { slug: "millets-health", name: "Millets & Health", note: "Grandmother-approved", tone: "leaf" },
-  { slug: "festive", name: "Festive Boxes", note: "Gifting, done properly", tone: "ink" },
+  { slug: "pickles", name: "Pickles", note: "Andhra-style, oil-sealed", tone: "chilli", live: true },
+  { slug: "cookies", name: "Cookies", note: "Baked fresh in small trays", tone: "turmeric", live: true },
+  { slug: "podis-masalas", name: "Podis & Masalas", note: "Stone-ground in small lots", tone: "turmeric", live: false },
+  { slug: "sweets", name: "Sweets", note: "Ghee, jaggery, patience", tone: "plum", live: false },
+  { slug: "snacks", name: "Snacks", note: "For the 4 pm chai", tone: "clay", live: false },
+  { slug: "bakes", name: "Cakes & Bakes", note: "Small-oven cakes and breads", tone: "turmeric", live: false },
+  { slug: "millets-health", name: "Millets & Health", note: "Grandmother-approved", tone: "leaf", live: false },
+  { slug: "ready-meals", name: "Ready Meals", note: "Cooked today, at your door", tone: "leaf", live: false },
+  { slug: "festive", name: "Festive Boxes", note: "Gifting, done properly", tone: "ink", live: false },
 ];
+
+export const liveCategories = categories.filter((c) => c.live);
+export const comingSoonCategories = categories.filter((c) => !c.live);
+export const isLiveCategory = (slug: string) => liveCategories.some((c) => c.slug === slug);
 
 export const regions = ["Andhra", "Telangana", "Tamil Nadu", "Kerala", "Karnataka", "Punjab", "Bengal", "Gujarat", "Maharashtra", "Rajasthan"];
 

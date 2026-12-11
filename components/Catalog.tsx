@@ -3,7 +3,7 @@
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { SlidersHorizontal, X } from "lucide-react";
 import { useMemo, useState } from "react";
-import { categories, regions, tagLabels, type Product } from "@/lib/data.ts";
+import { categories, liveCategories, regions, tagLabels, type Product } from "@/lib/data.ts";
 import { searchProducts, type Filters, type SortKey } from "@/lib/search.ts";
 import ProductCard from "./ProductCard.tsx";
 
@@ -61,7 +61,7 @@ export default function Catalog({ lockedCategory, products }: { lockedCategory?:
     <div className="space-y-8">
       {!lockedCategory && (
         <Group title="Category">
-          {categories.map((c) => <Check key={c.slug} label={c.name} count={products.filter((p) => p.category === c.slug).length} checked={list("category").includes(c.slug)} onChange={() => toggle("category", c.slug)} />)}
+          {liveCategories.map((c) => <Check key={c.slug} label={c.name} count={products.filter((p) => p.category === c.slug).length} checked={list("category").includes(c.slug)} onChange={() => toggle("category", c.slug)} />)}
         </Group>
       )}
       <Group title="Food type">
@@ -86,7 +86,7 @@ export default function Catalog({ lockedCategory, products }: { lockedCategory?:
         </div>
       </Group>
       <Group title="Good to know">
-        <Check label="Same-day delivery" checked={filters.sameDay!} onChange={() => setOne("sameday", "1")} />
+        {products.some((p) => p.dispatchDays === 0) && <Check label="Same-day delivery" checked={filters.sameDay!} onChange={() => setOne("sameday", "1")} />}
         {featuredTags.map((t) => <Check key={t} label={tagLabels[t]} checked={list("tags").includes(t)} onChange={() => toggle("tags", t)} />)}
       </Group>
     </div>

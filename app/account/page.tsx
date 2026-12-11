@@ -1,5 +1,6 @@
 import Link from "next/link";
-import { Star } from "lucide-react";
+import { Star, Truck } from "lucide-react";
+import { refreshStale } from "@/lib/shipping/shipments.ts";
 import { requireRole } from "@/lib/auth/session.ts";
 import { logout } from "@/lib/auth/actions.ts";
 import { customerOrders } from "@/lib/review-data.ts";
@@ -10,7 +11,9 @@ export const dynamic = "force-dynamic";
 
 export default async function Account() {
   const u = await requireRole("customer");
-  const orders = await customerOrders(u.id);
+  let orders = await customerOrders(u.id);
+  // Refresh DTDC tracking that's over an hour old.
+  if (await refreshStale(orders.map((o) => ({ id: o.id, awb: o.awb, status: o.status, tracked_at: o.trackedAt })), 60).catch(() => false)) orders = await customerOrders(u.id);
   const toRate = orders.flatMap((o) => o.status === "cancelled" ? [] : o.items).filter((i) => i.slug && i.myRating == null);
   const unrated = [...new Map(toRate.map((i) => [i.slug, i])).values()];
 
@@ -52,6 +55,12 @@ export default async function Account() {
                 <span><b>#{o.code}</b> <span className="text-muted">· {o.kitchen} · {new Date(o.createdAt.replace(" ", "T")).toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" })}</span></span>
                 <span className="flex items-center gap-3"><span className="rounded-full bg-turmeric-soft px-2.5 py-0.5 text-xs font-semibold capitalize">{o.status}</span><b>{inr(o.total)}</b></span>
               </div>
+              {o.awb && (
+                <p className="flex flex-wrap items-center gap-x-2 border-b border-clay px-5 py-2.5 text-sm">
+                  <Truck className="h-4 w-4 text-chilli" /> <span>DTDC <b>{o.awb}</b>{o.tracking ? ` · ${o.tracking}` : ""}</span>
+                  <a href={`https://www.dtdc.in/trace.asp?strCnno=${encodeURIComponent(o.awb)}`} target="_blank" rel="noopener" className="font-semibold text-chilli hover:underline">Track parcel</a>
+                </p>
+              )}
               <ul className="divide-y divide-clay">
                 {o.items.map((i, k) => (
                   <li key={k} className="flex flex-wrap items-center justify-between gap-3 px-5 py-3 text-sm">

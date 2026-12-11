@@ -29,6 +29,8 @@ CREATE TABLE IF NOT EXISTS brands (
   city          VARCHAR(80)  NOT NULL,
   region        VARCHAR(40)  NOT NULL,
   pincode       CHAR(6)      NOT NULL,
+  address_line  VARCHAR(200) NULL,            -- pickup address for the courier
+  state         VARCHAR(60)  NULL,
   phone         VARCHAR(15)  NOT NULL,
   fssai_number  VARCHAR(20)  NULL,
   speciality    VARCHAR(160) NOT NULL DEFAULT '',
@@ -98,9 +100,11 @@ CREATE TABLE IF NOT EXISTS orders (
   customer_name    VARCHAR(120) NOT NULL,
   phone            VARCHAR(15)  NOT NULL,
   address          TEXT         NOT NULL,
+  ship_to          TEXT         NULL,             -- JSON: {name, phone, line1, line2, city, state, pincode}
   pincode          CHAR(6)      NOT NULL,
   payment_method   VARCHAR(20)  NOT NULL,
   items            TEXT         NOT NULL,            -- JSON: [{variantId, name, label, price, qty}]
+  weight_kg        DECIMAL(6,2) NULL,                -- packed parcel weight, for the courier
   subtotal         INT UNSIGNED NOT NULL,
   kitchen_discount INT UNSIGNED NOT NULL DEFAULT 0,
   intl_packing     TINYINT(1)   NOT NULL DEFAULT 0,
@@ -109,15 +113,16 @@ CREATE TABLE IF NOT EXISTS orders (
   coupon_discount  INT UNSIGNED NOT NULL DEFAULT 0,
   total            INT UNSIGNED NOT NULL,
   instructions     VARCHAR(500) NULL,
-  status           ENUM('new','accepted','dispatched','delivered','cancelled') NOT NULL DEFAULT 'new',  -- dispatched = shipped
-  courier          VARCHAR(30)  NULL,                 -- "DTDC"
-  tracking_no      VARCHAR(30)  NULL,                 -- courier consignment number
-  tracking_status  VARCHAR(160) NULL,                 -- last status from the courier's tracking API
-  tracking_checked_at TIMESTAMP NULL,
-  shipped_at       TIMESTAMP NULL,
-  delivered_at     TIMESTAMP NULL,
+  status           ENUM('new','accepted','dispatched','delivered','cancelled') NOT NULL DEFAULT 'new',
+  courier          VARCHAR(20)  NULL,                -- 'dtdc' once booked
+  awb              VARCHAR(40)  NULL,                -- courier waybill number
+  tracking_status  VARCHAR(160) NULL,
+  tracking_events  TEXT         NULL,                -- JSON: [{at, action, place}]
+  tracked_at       TIMESTAMP    NULL,
+  dispatched_at    TIMESTAMP    NULL,
+  delivered_at     TIMESTAMP    NULL,
   created_at       TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
-  INDEX (order_code), INDEX (brand_id, created_at), INDEX brand_status (brand_id, status),
+  INDEX (order_code), INDEX (brand_id, created_at), INDEX awb (awb), INDEX brand_status (brand_id, status),
   CONSTRAINT fk_orders_brand FOREIGN KEY (brand_id) REFERENCES brands(id) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 

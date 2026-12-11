@@ -2,11 +2,19 @@
    Used by `npm run db:setup` and run automatically once when the site first talks to MySQL. */
 
 /** Bump when adding a step below, so a running dev server re-checks after a code change. */
-export const SCHEMA_VERSION = 5;
+export const SCHEMA_VERSION = 6;
 
 import { defaultReviews } from "./reviews.ts";
 
 type Query = (sql: string, params?: unknown[]) => Promise<unknown>;
+
+async function hasIndex(query: Query, table: string, index: string) {
+  const [rows] = (await query(
+    "SELECT COUNT(*) AS n FROM information_schema.STATISTICS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = ? AND INDEX_NAME = ?",
+    [table, index],
+  )) as [{ n: number }[]];
+  return Number(rows[0].n) > 0;
+}
 
 async function hasColumn(query: Query, table: string, column: string) {
   const [rows] = (await query(
@@ -54,17 +62,38 @@ export async function migrate(query: Query): Promise<string[]> {
     done.push(`Reviews are now real: ${n} default reviews added across existing products`);
   }
 
-  // v5: kitchens mark orders shipped with a courier consignment number, and track delivery (DTDC).
-  if (!(await hasColumn(query, "orders", "tracking_no"))) {
-    await query(`ALTER TABLE orders
-      ADD COLUMN courier VARCHAR(30) NULL AFTER status,
-      ADD COLUMN tracking_no VARCHAR(30) NULL AFTER courier,
-      ADD COLUMN tracking_status VARCHAR(160) NULL AFTER tracking_no,
-      ADD COLUMN tracking_checked_at TIMESTAMP NULL AFTER tracking_status,
-      ADD COLUMN shipped_at TIMESTAMP NULL AFTER tracking_checked_at,
-      ADD COLUMN delivered_at TIMESTAMP NULL AFTER shipped_at,
-      ADD INDEX brand_status (brand_id, status)`);
-    done.push("Kitchens can mark orders shipped with a DTDC number and track delivery");
+  // v5: DTDC shipping. Kitchens get a pickup address; orders keep the delivery address, parcel weight, AWB and tracking.
+  if (!(await hasColumn(query, "brands", "address_line"))) {
+    await query("ALTER TABLE brands ADD COLUMN address_line VARCHAR(200) NULL AFTER pincode, ADD COLUMN state VARCHAR(60) NULL AFTER address_line");
+    done.push("Kitchens can add their pickup address for DTDC");
+  }
+  // Each column is added only if missing: a database that ran an earlier version of this step has some of them already.
+  const shipCols: [string, string][] = [
+    ["ship_to", "TEXT NULL AFTER address"],
+    ["weight_kg", "DECIMAL(6,2) NULL AFTER items"],
+    ["courier", "VARCHAR(20) NULL AFTER status"],
+    ["awb", "VARCHAR(40) NULL AFTER courier"],
+    ["tracking_status", "VARCHAR(160) NULL AFTER awb"],
+    ["tracking_events", "TEXT NULL AFTER tracking_status"],
+    ["tracked_at", "TIMESTAMP NULL AFTER tracking_events"],
+    ["dispatched_at", "TIMESTAMP NULL AFTER tracked_at"],
+    ["delivered_at", "TIMESTAMP NULL AFTER dispatched_at"],
+  ];
+  const missing: string[] = [];
+  for (const [col, def] of shipCols) if (!(await hasColumn(query, "orders", col))) missing.push(`ADD COLUMN ${col} ${def}`);
+  if (missing.length) {
+    await query(`ALTER TABLE orders ${missing.join(", ")}`);
+    done.push("Orders can be booked with DTDC and tracked");
+  }
+  if (!(await hasIndex(query, "orders", "awb"))) await query("ALTER TABLE orders ADD INDEX awb (awb)");
+
+  // v6: filters on the kitchen orders page. Also folds in the consignment columns from the first version of manual shipping.
+  if (!(await hasIndex(query, "orders", "brand_status"))) await query("ALTER TABLE orders ADD INDEX brand_status (brand_id, status)");
+  if (await hasColumn(query, "orders", "tracking_no")) {
+    await query(`UPDATE orders SET awb = COALESCE(awb, tracking_no), dispatched_at = COALESCE(dispatched_at, shipped_at),
+      tracked_at = COALESCE(tracked_at, tracking_checked_at), courier = 'dtdc-slip' WHERE tracking_no IS NOT NULL`);
+    await query("ALTER TABLE orders DROP COLUMN tracking_no, DROP COLUMN shipped_at, DROP COLUMN tracking_checked_at");
+    done.push("Moved DTDC consignment numbers into the shipping columns");
   }
   return done;
 }
@@ -148,13 +177,7 @@ const ORDERS_TABLE = `CREATE TABLE IF NOT EXISTS orders (
   total            INT UNSIGNED NOT NULL,
   instructions     VARCHAR(500) NULL,
   status           ENUM('new','accepted','dispatched','delivered','cancelled') NOT NULL DEFAULT 'new',
-  courier          VARCHAR(30)  NULL,                 -- "DTDC"
-  tracking_no      VARCHAR(30)  NULL,                 -- courier consignment number
-  tracking_status  VARCHAR(160) NULL,                 -- last status from the courier's tracking API
-  tracking_checked_at TIMESTAMP NULL,
-  shipped_at       TIMESTAMP NULL,
-  delivered_at     TIMESTAMP NULL,
   created_at       TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
-  INDEX (order_code), INDEX (brand_id, created_at), INDEX brand_status (brand_id, status),
+  INDEX (order_code), INDEX (brand_id, created_at),
   CONSTRAINT fk_orders_brand FOREIGN KEY (brand_id) REFERENCES brands(id) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci`;

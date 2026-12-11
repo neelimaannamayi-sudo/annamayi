@@ -2,7 +2,7 @@
 
 import { useActionState, useState } from "react";
 import { ImagePlus, Plus, Trash2 } from "lucide-react";
-import { categories, regions, tagLabels, type Product } from "@/lib/data.ts";
+import { liveCategories, regions, tagLabels, type Product } from "@/lib/data.ts";
 import type { FormState } from "@/lib/auth/actions.ts";
 import { FormError, Input, Select, Submit, Textarea } from "./ui.tsx";
 
@@ -48,9 +48,9 @@ export default function ProductForm({ action, product, defaultRegion }: { action
         </div>
 
         <div className="grid content-start gap-4 sm:grid-cols-2">
-          <Input className="sm:col-span-2" label="Product name" name="name" required defaultValue={v.name} placeholder="e.g. Avakaya Mango Pickle" />
+          <Input className="sm:col-span-2" label="Product name" name="name" required defaultValue={v.name} placeholder="e.g. Gongura Pickle" />
           <Input label="Name in your language (optional)" name="localName" defaultValue={v.localName} placeholder="e.g. ఆవకాయ" />
-          <Select label="Category" name="category" defaultValue={v.category ?? ""} options={[["", "Choose…"], ...categories.map((c) => [c.slug, c.name] as [string, string])]} />
+          <Select label="Category" name="category" defaultValue={v.category ?? ""} options={[["", "Choose…"], ...liveCategories.map((c) => [c.slug, c.name] as [string, string])]} />
           <Select label="Region / cuisine" name="region" defaultValue={v.region} options={regions.map((r) => [r, r] as [string, string])} />
           <Select label="Food type" name="diet" defaultValue={v.diet} options={[["veg", "Vegetarian"], ["egg", "Contains egg"], ["nonveg", "Non-vegetarian"]]} />
           <Select label="Spice level" name="spice" defaultValue={v.spice} options={[["0", "Mild"], ["1", "Gentle heat"], ["2", "Medium hot"], ["3", "Fiery"]]} />

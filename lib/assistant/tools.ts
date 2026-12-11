@@ -3,7 +3,7 @@
    browser sent with the request and return "actions" that the chat widget applies to the real cart. */
 
 import type Anthropic from "@anthropic-ai/sdk";
-import { categories, getCategory, isAvailable, lowestPrice, maxQty, regions, type Product, type Variant } from "../data.ts";
+import { categories, liveCategories, getCategory, isAvailable, lowestPrice, maxQty, regions, type Product, type Variant } from "../data.ts";
 import { searchProducts, type SortKey } from "../search.ts";
 import { cartTotals, coupons, findCoupon, kitchenTerms, type KitchenTermsInput, type LineInput } from "../cart-math.ts";
 import { deliveryMode, isPincode, sameCity, variantWeightKg } from "../delivery.ts";
@@ -33,12 +33,12 @@ export const toolDefinitions: Anthropic.Beta.BetaTool[] = [
   {
     name: "search_products",
     description:
-      "Search the live Annamayi catalog. Every word in `query` must match the product name, category, region, tags, kitchen or ingredients, so use short queries (1-3 words, e.g. \"mango pickle\", \"ragi\", \"biryani\"). Leave `query` empty to browse with filters only. Returns products with their sizes (variant_id, price, availability). Search again with fewer words or different filters if nothing comes back.",
+      "Search the live Annamayi catalog. Every word in `query` must match the product name, category, region, tags, kitchen or ingredients, so use short queries (1-3 words, e.g. \"gongura\", \"tomato pickle\", \"ragi cookies\"). Leave `query` empty to browse with filters only. Returns products with their sizes (variant_id, price, availability). Search again with fewer words or different filters if nothing comes back.",
     input_schema: {
       type: "object",
       properties: {
         query: { type: "string", description: "Short keywords. Empty string to browse by filters." },
-        category: { type: "string", enum: categories.map((c) => c.slug) },
+        category: { type: "string", enum: liveCategories.map((c) => c.slug) },
         region: { type: "string", enum: regions },
         diet: { type: "string", enum: [...DIETS], description: "veg, nonveg or egg" },
         max_price: { type: "number", description: "Highest price in rupees for the cheapest size." },
@@ -272,7 +272,7 @@ export function makeToolbox(catalog: Product[], cartIn: CartState, deps: { looku
     search_products(i) {
       const limit = Math.min(Math.max(Math.round(num(i, "limit") ?? 6), 1), 10);
       const diet = oneOf(str(i, "diet"), DIETS, "diet");
-      const category = oneOf(str(i, "category"), categories.map((c) => c.slug), "category");
+      const category = oneOf(str(i, "category"), liveCategories.map((c) => c.slug), "category");
       const region = oneOf(str(i, "region"), regions, "region");
       const found = searchProducts(catalog, {
         q: str(i, "query", false, 80) ?? "",
@@ -414,7 +414,8 @@ What you do:
 - Look up an existing order with track_order.
 
 Facts:
-- Categories (slug: name): ${categories.map((c) => `${c.slug}: ${c.name}`).join("; ")}.
+- On sale now (slug: name): ${liveCategories.map((c) => `${c.slug}: ${c.name}`).join("; ")}. Everything is made by the Annamayi kitchen.
+- Coming soon, not on sale yet: ${categories.filter((c) => !c.live).map((c) => c.name).join(", ")}. If asked, say they are coming soon.
 - Regions: ${regions.join(", ")}.
 - Useful tag keys for search: no-preservatives, cold-pressed-oil, made-to-order, no-onion-garlic, jain, vegan, eggless, gluten-free, no-added-sugar, refined-sugar-free, millet, kid-friendly, desi-ghee, gift, festive, diwali, seasonal, same-day.
 - Shelf-stable food ships by courier anywhere in India. Fresh food (ready meals and other short-life items) goes by a same-day rider and only within the kitchen's own city.
