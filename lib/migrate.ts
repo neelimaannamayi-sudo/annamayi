@@ -2,7 +2,7 @@
    Used by `npm run db:setup` and run automatically once when the site first talks to MySQL. */
 
 /** Bump when adding a step below, so a running dev server re-checks after a code change. */
-export const SCHEMA_VERSION = 4;
+export const SCHEMA_VERSION = 5;
 
 import { defaultReviews } from "./reviews.ts";
 
@@ -52,6 +52,19 @@ export async function migrate(query: Query): Promise<string[]> {
     await query(REVIEWS_TABLE);
     const n = await seedDefaultReviews(query);
     done.push(`Reviews are now real: ${n} default reviews added across existing products`);
+  }
+
+  // v5: kitchens mark orders shipped with a courier consignment number, and track delivery (DTDC).
+  if (!(await hasColumn(query, "orders", "tracking_no"))) {
+    await query(`ALTER TABLE orders
+      ADD COLUMN courier VARCHAR(30) NULL AFTER status,
+      ADD COLUMN tracking_no VARCHAR(30) NULL AFTER courier,
+      ADD COLUMN tracking_status VARCHAR(160) NULL AFTER tracking_no,
+      ADD COLUMN tracking_checked_at TIMESTAMP NULL AFTER tracking_status,
+      ADD COLUMN shipped_at TIMESTAMP NULL AFTER tracking_checked_at,
+      ADD COLUMN delivered_at TIMESTAMP NULL AFTER shipped_at,
+      ADD INDEX brand_status (brand_id, status)`);
+    done.push("Kitchens can mark orders shipped with a DTDC number and track delivery");
   }
   return done;
 }
@@ -135,7 +148,13 @@ const ORDERS_TABLE = `CREATE TABLE IF NOT EXISTS orders (
   total            INT UNSIGNED NOT NULL,
   instructions     VARCHAR(500) NULL,
   status           ENUM('new','accepted','dispatched','delivered','cancelled') NOT NULL DEFAULT 'new',
+  courier          VARCHAR(30)  NULL,                 -- "DTDC"
+  tracking_no      VARCHAR(30)  NULL,                 -- courier consignment number
+  tracking_status  VARCHAR(160) NULL,                 -- last status from the courier's tracking API
+  tracking_checked_at TIMESTAMP NULL,
+  shipped_at       TIMESTAMP NULL,
+  delivered_at     TIMESTAMP NULL,
   created_at       TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
-  INDEX (order_code), INDEX (brand_id, created_at),
+  INDEX (order_code), INDEX (brand_id, created_at), INDEX brand_status (brand_id, status),
   CONSTRAINT fk_orders_brand FOREIGN KEY (brand_id) REFERENCES brands(id) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci`;
